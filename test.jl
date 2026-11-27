@@ -145,6 +145,29 @@ testset("URI") do
   @test URI("/main.jl")|>string == "/main.jl"
   @test string(URI("/a/b/c", defaults=uri"http://google.com")) == "http://google.com/a/b/c"
 
+  # A relative URI read where it's written: the examples of RFC 3986, section 5.4.1. A URI keeps no / at
+  # the end of its path, so "g/" is "http://a/b/c/g" here, as the URI of "http://a/b/c/g/" is.
+  base = uri"http://a/b/c/d;p?q"
+  for (ref, want) in ["g:h" => "g:h", "g" => "http://a/b/c/g", "./g" => "http://a/b/c/g", "g/" => "http://a/b/c/g/",
+                      "/g" => "http://a/g", "//g" => "http://g", "?y" => "http://a/b/c/d;p?y", "g?y" => "http://a/b/c/g?y",
+                      "#s" => "http://a/b/c/d;p?q#s", "g#s" => "http://a/b/c/g#s", "g?y#s" => "http://a/b/c/g?y#s",
+                      ";x" => "http://a/b/c/;x", "g;x" => "http://a/b/c/g;x", "g;x?y#s" => "http://a/b/c/g;x?y#s",
+                      "" => "http://a/b/c/d;p?q", "." => "http://a/b/c/", "./" => "http://a/b/c/", ".." => "http://a/b/",
+                      "../" => "http://a/b/", "../g" => "http://a/b/g", "../.." => "http://a/", "../../" => "http://a/",
+                      "../../g" => "http://a/g"]
+    @test URI(ref, base) == URI(want)
+  end
+  # Without a base, a word before a / is the name of a host. With one, it's a part of the path.
+  @test uri"notes.md".host == "notes.md" && URI("notes.md", uri"https://a.com").path == fs"/notes.md"
+  # A file's links, as an agent or a page writes them
+  page = uri"file:///Users/sam/pages/plan.md"
+  @test URI("#L12-L20", page) == uri"file:///Users/sam/pages/plan.md#L12-L20"
+  @test URI("my%20notes.md#tables", page) == uri"file:///Users/sam/pages/my notes.md#tables"
+  @test URI("../Canon", page).path == fs"/Users/sam/Canon"
+  @test URI("file:///tmp/a.md#L3", page) == uri"file:///tmp/a.md#L3"
+  @test URI("https://example.com/#L3", page) == uri"https://example.com/#L3"
+  @test URI("b.md", uri"file:///a.md").path == fs"/b.md" && URI("b.md", URI{Symbol("")}(path=fs"x/a.md")).path == fs"x/b.md"
+
   @test decode_query("a&b") == (a="", b="")
   @test decode_query("a=1") == (a="1",)
   @test decode_query("a=1&b=2") == (a="1",b="2")

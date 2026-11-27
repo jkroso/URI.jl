@@ -1,5 +1,5 @@
 @use "github.com/jkroso/Prospects.jl" @struct Field
-@use "./FSPath.jl" FSPath
+@use "./FSPath.jl" FSPath AbsolutePath
 
 const regex = r"
   (?:(?<protocol>[^:/?#]+):)?
@@ -38,6 +38,52 @@ URI(uri::AbstractString; defaults=empty_uri) = begin
     isempty(path) ? defaults.path : convert(FSPath, decode(path)),
     isnothing(query) ? defaults.query : decode_query(m[7]),
     isnothing(frag) ? defaults.fragment : frag)
+end
+
+# The parts of a URI reference, as RFC 3986 reads them (appendix B). A part that's not
+# written is `nothing`, which isn't the same as one that's written empty, like the `?` of `a?`.
+const reference = r"^(?:(?<scheme>[A-Za-z][A-Za-z0-9+.-]*):)?(?://(?<authority>[^/?#]*))?(?<path>[^?#]*)(?:\?(?<query>[^#]*))?(?:#(?<fragment>.*))?$"s
+
+"""
+The URI that `ref` names when it's written in the document at `base`, as a
+link in a web page is read (RFC 3986, section 5). A relative URI means
+something only where it's written: in the page at `http://a.com/b/c.html`,
+`d.html` is `http://a.com/b/d.html` and `#e` is `http://a.com/b/c.html#e`.
+
+Here a `ref` with no `//` names no host, so `notes.md` is a file beside
+`base`. `URI("notes.md")` has no `base`, and takes `notes.md` for the name of
+a host, as an address bar does.
+
+```julia
+URI("d.html", uri"http://a.com/b/c.html") == uri"http://a.com/b/d.html"
+URI("../d.md#L12", uri"file:///a/b/c.md") == uri"file:///a/d.md#L12"
+```
+"""
+URI(ref::AbstractString, base::URI{protocol}) where protocol = begin
+  m = match(reference, ref)
+  m === nothing && return URI(ref)
+  # A URI with a scheme, like https:, means the same wherever it's written
+  isnothing(m[:scheme]) || return URI(ref)
+  # One that starts with // has a host of its own, and takes the scheme of the document
+  if !isnothing(m[:authority])
+    u = URI(ref)
+    return URI{protocol}(u.username, u.password, u.host, u.port, u.path, u.query, u.fragment)
+  end
+  path = decode(m[:path])
+  query = isnothing(m[:query]) ? (isempty(path) ? base.query : empty_query) : decode_query(m[:query])
+  URI{protocol}(base.username, base.password, base.host, base.port, joined(base, path), query, something(m[:fragment], ""))
+end
+
+"The path of `base` with `path` read from the folder of its last part, as RFC 3986 merges them. A `path` that starts with `/` is whole as it is."
+joined(base::URI, path::AbstractString) = begin
+  isempty(path) && return base.path
+  startswith(path, '/') && return FSPath(path)
+  # The folder of a path with one part, like /a.md, is its root. A host with no path is at its root too.
+  root = base.path isa AbsolutePath || !isempty(base.host)
+  # Each path is made again from its text: a path cut from another can't lose a part to a "..", and
+  # a path joined from two prints its parts in the wrong order. Seen with Sequences.jl's Take and cat.
+  folder = FSPath(length(base.path) > 1 ? string(base.path[begin:end-1]) : root ? "/" : "")
+  FSPath(string(folder * path))
 end
 
 Base.getproperty(u::URI{x}, ::Field{:protocol}) where x = x
