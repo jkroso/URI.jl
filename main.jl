@@ -80,10 +80,8 @@ joined(base::URI, path::AbstractString) = begin
   startswith(path, '/') && return FSPath(path)
   # The folder of a path with one part, like /a.md, is its root. A host with no path is at its root too.
   root = base.path isa AbsolutePath || !isempty(base.host)
-  # Each path is made again from its text: a path cut from another can't lose a part to a "..", and
-  # a path joined from two prints its parts in the wrong order. Seen with Sequences.jl's Take and cat.
-  folder = FSPath(length(base.path) > 1 ? string(base.path[begin:end-1]) : root ? "/" : "")
-  FSPath(string(folder * path))
+  folder = length(base.path) > 1 ? base.path[begin:end-1] : FSPath(root ? "/" : "")
+  folder * path
 end
 
 Base.getproperty(u::URI{x}, ::Field{:protocol}) where x = x
