@@ -172,6 +172,10 @@ testset("URI") do
   @test decode_query("a=1") == (a="1",)
   @test decode_query("a=1&b=2") == (a="1",b="2")
   @test decode_query("a%2Fb=1%3C2") == (var"a/b"="1<2",)
+  @test decode_query("q=3%20m%C2%B3%2060%c2%b0C") == (q="3 m³ 60°C",)
+  @test decode_query("q=caf%C3%A9&r=%F0%9F%94%A7") == (q="café", r="🔧")
+  @test decode_query("q=caf%E9&r=100%&s=%zz") == (q="café", r="100%", s="%zz")
+  @test URI("file:/caf%C3%A9").path == fs"/café"
   @test encode_query(Dict("a"=>"1","b"=>"2")) == "b=2&a=1"
   @test encode_query(Dict("a"=>"","b"=>"")) == "b&a"
   @test encode("http://a.b/>=1 <2.3") == "http://a.b/%3E=1%20%3C2.3"

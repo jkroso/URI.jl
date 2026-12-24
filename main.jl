@@ -133,11 +133,16 @@ decode_query(str::AbstractString) = begin
 end
 
 """
-Replace hex string excape codes to make the uri readable again
+Replace hex string excape codes to make the uri readable again. Each code is a byte, and a character
+outside ASCII is several of them, so codes in a row are read together as UTF-8. If they aren't UTF-8 then
+each byte is a character of its own, as it is in Latin-1
 """
 decode(str::AbstractString) = replace(str, hex_regex=>decode_match)
-decode_match(hex) = Char(parse(UInt32, hex[2:3], base=16))
-const hex_regex = r"%[0-9a-f]{2}"i
+decode_match(hex) = begin
+  bytes = hex2bytes(replace(hex, '%'=>""))
+  isvalid(String, bytes) ? String(bytes) : String(map(Char, bytes))
+end
+const hex_regex = r"(?:%[0-9a-f]{2})+"i
 
 """
 Serialize an associative datastructure into a query string
