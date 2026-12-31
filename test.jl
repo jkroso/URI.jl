@@ -183,3 +183,19 @@ testset("URI") do
   @test uri"imap://a%40gmail.com:mj@imap.gmail.com:993".username == "a@gmail.com"
   @test string(uri"imap://a%40gmail.com:mj@imap.gmail.com:993") == "imap://a%40gmail.com:mj@imap.gmail.com:993"
 end
+
+# A path on a drive has Windows's own form as text, and the address of a file has the web's
+Sys.iswindows() && testset("Windows") do
+  p = FSPath("C:/Users/sam/my notes.md")
+  @test string(p) == "C:\\Users\\sam\\my notes.md" && string(FSPath("C:\\Users\\sam\\my notes.md")) == string(p)
+  @test string(FSPath("C:\\")) == "C:\\" && string(p.parent) == "C:\\Users\\sam"
+  @test string(FSPath("\\\\server\\share\\a.md")) == "\\\\server\\share\\a.md"
+  @test string(fs"a/b") == "a/b"
+  page = URI{:file}(path=p)
+  @test string(page) == "file:/C:/Users/sam/my%20notes.md" && URI(string(page)) == page
+  @test URI("file:///C:/Users/sam/my%20notes.md").path == p
+  @test string(URI("plan.md#L12", page).path) == "C:\\Users\\sam\\plan.md"
+  @test string(URI("/plan.md", page).path) == "C:\\plan.md" && string(URI("/D:/plan.md", page).path) == "D:\\plan.md"
+  @test string(URI("file:///D:/a.md#L3", page).path) == "D:\\a.md"
+  @test string(URI("https://example.com/a/b").path) == "/a/b" && string(URI("https://example.com/a/b?q=1")) == "https://example.com/a/b?q=1"
+end

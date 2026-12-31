@@ -123,11 +123,16 @@ end
 Base.getindex(p::RelativePath, range::UnitRange) = RelativePath(p.path[range])
 Base.getindex(p::AbsolutePath, range::UnitRange) = (range.start == 1 ? AbsolutePath : RelativePath)(p.path[range])
 
+"True when `p` starts at a drive of Windows, like `C:`, or at a folder that another computer shares"
+on_drive(p::FSPath) = Sys.iswindows() && isabspath(p) && length(p) > 0 && (endswith(p[1], ':') || startswith(p[1], "\\\\"))
+
 Base.show(io::IO, p::FSPath) = begin
   isabspath(p) && !Sys.iswindows() && write(io, '/')
-  join(io, p.path, '/')
-  # A bare `C:` means the drive's current directory; its root is `C:/`.
-  Sys.iswindows() && isabspath(p) && length(p) == 1 && write(io, '/')
+  # Windows writes a path on a drive with `\`. The path of a web address has no drive, and has `/` there too.
+  between = on_drive(p) ? '\\' : '/'
+  join(io, p.path, between)
+  # A bare `C:` means the drive's current directory; its root is `C:\`.
+  Sys.iswindows() && isabspath(p) && length(p) == 1 && write(io, between)
   nothing
 end
 

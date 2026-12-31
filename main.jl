@@ -1,5 +1,5 @@
 @use "github.com/jkroso/Prospects.jl" @struct Field
-@use "./FSPath.jl" FSPath AbsolutePath
+@use "./FSPath.jl" FSPath AbsolutePath on_drive
 
 const regex = r"
   (?:(?<protocol>[^:/?#]+):)?
@@ -25,17 +25,21 @@ end
 
 const empty_uri = URI{Symbol("")}()
 
+"The text of the path that the address of a file has. On Windows an address has a `/` before the letter of the drive, as in `file:///C:/a.md`, and the path hasn't."
+file_path(protocol, path) = Sys.iswindows() && Symbol(protocol) == :file ? replace(path, r"^/(?=[a-zA-Z]:)" => "") : path
+
 "Parse a URI from a String"
 URI(uri::AbstractString; defaults=empty_uri) = begin
   m = match(regex, uri)
   @assert !isnothing(m) "Invalid URI: '$uri'"
   protocol,user,pass,host,port,path,query,frag = m.captures
-  URI{Symbol(isnothing(protocol) ? defaults.protocol : protocol)}(
+  protocol = Symbol(isnothing(protocol) ? defaults.protocol : protocol)
+  URI{protocol}(
     isnothing(user) ? defaults.username : decode(user),
     isnothing(pass) ? defaults.password : decode(pass),
     isempty(host) ? defaults.host : host,
     isnothing(port) ? defaults.port : parse(UInt16, port),
-    isempty(path) ? defaults.path : convert(FSPath, decode(path)),
+    isempty(path) ? defaults.path : convert(FSPath, file_path(protocol, decode(path))),
     isnothing(query) ? defaults.query : decode_query(m[7]),
     isnothing(frag) ? defaults.fragment : frag)
 end
@@ -77,7 +81,12 @@ end
 "The path of `base` with `path` read from the folder of its last part, as RFC 3986 merges them. A `path` that starts with `/` is whole as it is."
 joined(base::URI, path::AbstractString) = begin
   isempty(path) && return base.path
-  startswith(path, '/') && return FSPath(path)
+  if startswith(path, '/')
+    on_drive(base.path) || return FSPath(path)
+    # It's whole but for its drive, which is the one that `base` is on
+    path = file_path(:file, path)
+    return FSPath(startswith(path, '/') ? base.path[1] * path : path)
+  end
   # The folder of a path with one part, like /a.md, is its root. A host with no path is at its root too.
   root = base.path isa AbsolutePath || !isempty(base.host)
   folder = length(base.path) > 1 ? base.path[begin:end-1] : FSPath(root ? "/" : "")
@@ -106,7 +115,13 @@ function Base.print(io::IO, u::URI{protocol}) where protocol
   end
   write(io, u.host)
   u.port == 0 || write(io, ':', string(u.port))
-  isempty(u.path) || print(io, map(encode_component, u.path))
+  if on_drive(u.path)
+    # The address of a file on a drive has a `/` before the drive's letter
+    write(io, '/', replace(u.path[1], '\\' => '/'), '/')
+    join(io, (encode_component(part) for part in collect(u.path)[2:end]), '/')
+  elseif !isempty(u.path)
+    print(io, map(encode_component, u.path))
+  end
   isempty(u.query) || write(io, '?', encode_query(u.query))
   isempty(u.fragment) || write(io, '#', u.fragment)
 end
