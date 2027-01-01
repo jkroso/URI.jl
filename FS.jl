@@ -72,7 +72,8 @@ shows as what it leads to, and a link that leads nowhere is a `SymLink`.
 """
 child(d::AbstractDirectory, name::AbstractString) = begin
   p = typeof(d.path)(append(d.path.path, String(name)))
-  ispath(p) || return islink(string(p)) ? SymLink(p, d) : error("No FS object $p")
+  # The mode, not `ispath`: on Windows that's true for a link that leads nowhere
+  filemode(string(p)) == 0 && return islink(string(p)) ? SymLink(p, d) : error("No FS object $p")
   t = p.type
   t == FileType.dir && return kind(d, p)(path=p, parent=d)
   t == FileType.file && return File{Symbol(p.extension)}(p, d)
